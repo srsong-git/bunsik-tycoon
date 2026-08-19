@@ -79,6 +79,18 @@ function getRandomOrder(setting: DaySetting): OrderItem[] {
   })
 }
 
+function getComboBonusPercent(combo: number) {
+  if (combo >= 8) return 30
+  if (combo >= 5) return 20
+  if (combo >= 3) return 10
+  return 0
+}
+
+function addComboBonus(salePrice: number, bonusPercent: number) {
+  const priceWithBonus = salePrice * (1 + bonusPercent / 100)
+  return Math.round(priceWithBonus / 10) * 10
+}
+
 function getRandomCustomer(previousEmoji?: string) {
   const availableCustomers = previousEmoji
     ? customers.filter((customer) => customer.emoji !== previousEmoji)
@@ -106,8 +118,9 @@ function App() {
   const [totalSales, setTotalSales] = useState(0)
   const [successCount, setSuccessCount] = useState(0)
   const [failureCount, setFailureCount] = useState(0)
-  const [successStreak, setSuccessStreak] = useState(0)
-  const [bestSuccessStreak, setBestSuccessStreak] = useState(0)
+  const [combo, setCombo] = useState(0)
+  const [bestCombo, setBestCombo] = useState(0)
+  const [lastComboBonusPercent, setLastComboBonusPercent] = useState(0)
   const gameOverRef = useRef(false)
   const dayStartingMoneyRef = useRef(10000)
 
@@ -184,8 +197,9 @@ function App() {
         setCustomerResult('timeout')
         setFeedbackMessage('손님이 화가 나서 떠났어요!')
         setLastSalePrice(0)
+        setLastComboBonusPercent(0)
         setFailureCount((currentCount) => currentCount + 1)
-        setSuccessStreak(0)
+        setCombo(0)
         setCookingFood(null)
         setCookingProgress(0)
         setPreparedFoods(createEmptyPreparedFoods())
@@ -237,24 +251,28 @@ function App() {
     })
 
     if (isCorrectOrder) {
-      const salePrice = order.reduce(
+      const baseSalePrice = order.reduce(
         (total, item) => total + item.food.price * item.quantity,
         0,
       )
+      const nextCombo = combo + 1
+      const bonusPercent = getComboBonusPercent(nextCombo)
+      const finalSalePrice = addComboBonus(baseSalePrice, bonusPercent)
 
-      setMoney((currentMoney) => currentMoney + salePrice)
-      setTotalSales((currentSales) => currentSales + salePrice)
+      setMoney((currentMoney) => currentMoney + finalSalePrice)
+      setTotalSales((currentSales) => currentSales + finalSalePrice)
       setSuccessCount((currentCount) => currentCount + 1)
-      const nextStreak = successStreak + 1
-      setSuccessStreak(nextStreak)
-      setBestSuccessStreak((currentBest) => Math.max(currentBest, nextStreak))
-      setLastSalePrice(salePrice)
+      setCombo(nextCombo)
+      setBestCombo((currentBest) => Math.max(currentBest, nextCombo))
+      setLastSalePrice(finalSalePrice)
+      setLastComboBonusPercent(bonusPercent)
       setCustomerResult('success')
       setFeedbackMessage('판매 성공!')
     } else {
       setFailureCount((currentCount) => currentCount + 1)
-      setSuccessStreak(0)
+      setCombo(0)
       setLastSalePrice(0)
+      setLastComboBonusPercent(0)
       setCustomerResult('failure')
       setFeedbackMessage('주문과 준비한 음식이 달라 판매에 실패했어요!')
     }
@@ -289,14 +307,15 @@ function App() {
     setIsWaitingForCustomer(false)
     setFeedbackMessage('')
     setLastSalePrice(0)
+    setLastComboBonusPercent(0)
     setCustomerTimeLeft(setting.customerWaitingTime)
     setCustomerResult('success')
     setBusinessTimeLeft(BUSINESS_TIME)
     setTotalSales(0)
     setSuccessCount(0)
     setFailureCount(0)
-    setSuccessStreak(0)
-    setBestSuccessStreak(0)
+    setCombo(0)
+    setBestCombo(0)
     setIsGameOver(false)
   }
 
@@ -355,8 +374,8 @@ function App() {
               <dd>{failureCount}건</dd>
             </div>
             <div>
-              <dt>최고 연속 성공</dt>
-              <dd>{bestSuccessStreak}회</dd>
+              <dt>최고 콤보</dt>
+              <dd>{bestCombo} COMBO</dd>
             </div>
           </dl>
 
@@ -415,6 +434,17 @@ function App() {
               </div>
             </div>
           </div>
+
+          {combo >= 2 && (
+            <div
+              className={`combo-display ${combo >= 5 ? 'is-high-combo' : ''}`}
+              key={combo}
+              role="status"
+              aria-live="polite"
+            >
+              🔥 {combo} COMBO!
+            </div>
+          )}
         </header>
 
         <section className="customer-area" aria-label="손님과 주문">
@@ -432,6 +462,11 @@ function App() {
                   ? `+${lastSalePrice.toLocaleString('ko-KR')}원`
                   : '판매금액 0원'}
               </span>
+              {customerResult === 'success' && lastComboBonusPercent > 0 && (
+                <span className="combo-bonus-message">
+                  +{lastComboBonusPercent}% COMBO BONUS!
+                </span>
+              )}
               <p>새로운 손님이 오고 있어요...</p>
             </div>
           ) : (
